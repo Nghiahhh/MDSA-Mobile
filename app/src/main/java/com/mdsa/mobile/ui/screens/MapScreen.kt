@@ -207,7 +207,7 @@ fun MapScreen(
         Column(modifier = Modifier.fillMaxSize()) {
 
             // PHẦN 1: NỘI DUNG CHÍNH (85%) - Chứa Map và các Panel Popup
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(0.9f)) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
 
                 // 2. CHÈN 2 DÒNG TÍNH TOÁN VÀO NGAY ĐÂY (Bên trong ngoặc nhọn)
                 // Lấy chính xác 5% chiều rộng và chiều cao của cái khu vực 85% này
@@ -293,12 +293,13 @@ fun MapScreen(
                 // --- ĐOẠN CODE KIỂM TRA GPS (XÓA SAU KHI TEST XONG) ---
                 Column(
                     modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(16.dp)
                         .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
                         .padding(8.dp)
                         .align(Alignment.TopStart) // Hiển thị ở góc trên bên trái
                 ) {
-                    Text("DEBUG GPS INFO:", color = Color.Yellow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("GPS INFO:", color = Color.Yellow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     gpsData?.let { data ->
                         Text("Lat: ${data.latitude}", color = Color.White, fontSize = 11.sp)
                         Text("Lng: ${data.longitude}", color = Color.White, fontSize = 11.sp)
@@ -389,8 +390,8 @@ fun MapScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.1f)
-                    .background(Color.White), // Đảm bảo nền trắng để che phần map dư thừa nếu có
+                    .background(Color(0xFFF5F5F5))
+                    .navigationBarsPadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 BottomNavBar(currentTab = currentTab, onTabSelected = onTabChange)

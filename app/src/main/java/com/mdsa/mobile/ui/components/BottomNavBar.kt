@@ -1,6 +1,6 @@
 package com.mdsa.mobile.ui.components
 
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.LocationOn
@@ -23,7 +23,7 @@ fun BottomNavBar(
         containerColor = Color(0xFFF5F5F5),
         tonalElevation = 0.dp,
         modifier = Modifier
-            .fillMaxSize() // Ép thanh này lấp đầy toàn bộ ô 0.15f từ MapScreen
+            .fillMaxWidth() // Ép thanh này lấp đầy toàn bộ ô 0.15f từ MapScreen
             .drawWithContent {
                 drawContent()
                 // Vẽ đường kẻ phân cách mảnh ở đỉnh thanh điều hướng
