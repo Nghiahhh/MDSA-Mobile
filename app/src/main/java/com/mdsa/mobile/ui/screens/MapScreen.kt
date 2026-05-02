@@ -498,31 +498,34 @@ fun GpsToggleButton(
 @SuppressLint("MissingPermission")
 private fun enableMapLocation(context: android.content.Context, map: MapLibreMap?, enable: Boolean) {
     if (map == null) return
-
     map.getStyle { style ->
-        // Chờ style load xong hoàn toàn mới vẽ chấm xanh
         if (!style.isFullyLoaded) {
             Handler(Looper.getMainLooper()).postDelayed({
                 enableMapLocation(context, map, enable)
             }, 100)
             return@getStyle
         }
-
         val locationComponent = map.locationComponent
+
         if (enable) {
             val locationComponentActivationOptions = org.maplibre.android.location.LocationComponentActivationOptions
                 .builder(context, style)
-                .useDefaultLocationEngine(true)
+                .useDefaultLocationEngine(true) // Bắt buộc true để MapLibre dùng La bàn của máy
                 .build()
+
             locationComponent.activateLocationComponent(locationComponentActivationOptions)
             locationComponent.isLocationComponentEnabled = true
+
+            // 1. CHỈNH RENDER_MODE THÀNH COMPASS ĐỂ CÓ MŨI TÊN
             locationComponent.renderMode = org.maplibre.android.location.modes.RenderMode.COMPASS
 
-            // ---> XÓA DÒNG TRACKING_COMPASS VÀ SỬA THÀNH NHƯ SAU:
-            locationComponent.cameraMode = org.maplibre.android.location.modes.CameraMode.NONE
-            moveCameraToUserLocation(map) // Gọi hàm di chuyển
+            // 2. CHỈNH CAMERA_MODE ĐỂ BẢN ĐỒ TỰ XOAY THEO ĐIỆN THOẠI
+            //locationComponent.cameraMode = org.maplibre.android.location.modes.CameraMode.TRACKING_COMPASS
+
+            // Xóa hàm moveCameraToUserLocation(map) ở đây đi vì TRACKING_COMPASS đã tự lo việc di chuyển rồi.
+            moveCameraToUserLocation(map)
+
         } else {
-            // RẤT QUAN TRỌNG: Chỉ tắt khi nó đã từng được kích hoạt, để chống Crash
             if (locationComponent.isLocationComponentActivated) {
                 locationComponent.isLocationComponentEnabled = false
             }
@@ -534,35 +537,17 @@ private fun enableMapLocation(context: android.content.Context, map: MapLibreMap
 private fun moveCameraToUserLocation(map: MapLibreMap?) {
     if (map == null) return
 
-    var targetLat: Double? = null
-    var targetLng: Double? = null
-    var targetBearing = 0.0 // Mặc định là hướng Bắc nếu không có thông tin
-
-    // Lấy tọa độ và hướng từ LocationManager
-    val myLoc = LocationManager.currentLocation.value
-    if (myLoc != null) {
-        targetLat = myLoc.latitude
-        targetLng = myLoc.longitude
-        // CHÚ Ý: myLoc.bearing trả về Float, ta ép kiểu sang Double cho MapLibre
-        targetBearing = myLoc.bearing.toDouble()
-    } else {
-        // Lấy từ bộ nhớ đệm nếu LocationManager chưa kịp có
-        val mapLoc = map.locationComponent.lastKnownLocation
-        if (mapLoc != null) {
-            targetLat = mapLoc.latitude
-            targetLng = mapLoc.longitude
-            targetBearing = mapLoc.bearing.toDouble()
-        }
-    }
-
-    if (targetLat != null && targetLng != null) {
-        val position = org.maplibre.android.camera.CameraPosition.Builder()
-            .target(org.maplibre.android.geometry.LatLng(targetLat, targetLng))
-            .zoom(16.0)     // Độ phóng to
-            .tilt(0.0)      // Độ nghiêng
-            .bearing(targetBearing) // ---> BẢN ĐỒ SẼ XOAY THEO HƯỚNG CỦA ĐIỆN THOẠI/GPS
-            .build()
-
-        map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newCameraPosition(position), 1000)
-    }
+    // Gọi một hàm duy nhất để thực hiện ĐỒNG THỜI 3 việc:
+    // - Bám GPS và xoay La bàn (TRACKING_COMPASS)
+    // - Zoom về 16.0
+    // - Dựng thẳng góc nhìn (Tilt = 0.0)
+    // Tất cả diễn ra mượt mà trong 1000ms (1 giây)
+    map.locationComponent.setCameraMode(
+        CameraMode.TRACKING_COMPASS, // Chế độ la bàn
+        1000L,                       // Thời gian bay (1 giây)
+        16.0,                        // Độ phóng (Zoom)
+        null,                        // Bearing (Để null để La bàn tự quyết định hướng)
+        0.0,                         // Độ xéo (Tilt)
+        null                         // Listener (Không cần dùng)
+    )
 }
