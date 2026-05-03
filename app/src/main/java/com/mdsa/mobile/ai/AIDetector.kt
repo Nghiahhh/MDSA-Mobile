@@ -2,55 +2,69 @@ package com.mdsa.mobile.ai
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Trạm quản lý Logic AI (Object Singleton)
- * Độc lập hoàn toàn với Giao diện (UI).
  */
 object AIDetector {
-    // Trạng thái Bật/Tắt hệ thống nhận diện. UI sẽ theo dõi biến này để đổi màu nút.
+    // Trạng thái Bật/Tắt hệ thống nhận diện.
     var isDetecting = mutableStateOf(false)
 
-    // Cờ báo hiệu Camera cần gửi ảnh mới (Cơ chế Pull - Xin ảnh khi rảnh)
+    // Cờ báo hiệu Camera cần gửi ảnh mới (Cơ chế Pull)
     @Volatile
     var isImageRequested = false
 
-    // Khởi động hệ thống quét
+    // Lưu kết quả nhận diện mới nhất (để các màn hình khác truy xuất)
+    var lastResult = mutableStateOf("Đang đợi dữ liệu...")
+
+    // Scope để chạy AI ở luồng nền (bất đồng bộ, tránh treo giao diện Camera)
+    private val aiScope = CoroutineScope(Dispatchers.Default)
+
     fun start() {
         if (!isDetecting.value) {
             isDetecting.value = true
-            isImageRequested = true // Phát súng đầu tiên: Xin bức ảnh đầu tiên để khởi động vòng lặp
-            println("[AI] Đã BẮT ĐẦU hệ thống nhận diện.")
+            isImageRequested = true
+            println("[AI] Hệ thống đã khởi động.")
         }
     }
 
-    // Tạm dừng hệ thống quét
     fun stop() {
         isDetecting.value = false
         isImageRequested = false
-        println("[AI] Đã TẠM DỪNG hệ thống nhận diện.")
+        lastResult.value = "Đã dừng quét"
     }
 
-    // Yêu cầu bức ảnh tiếp theo (Hàm nội bộ)
     private fun requestNext() {
         if (isDetecting.value) {
             isImageRequested = true
         }
     }
 
-    // Hàm Lõi: Xử lý khung hình nhận được từ Camera
-    fun processImage(bitmap: Bitmap) {
-        // ---------------------------------------------------------
-        // TODO: CHÈN LOGIC MODEL AI (VÍ DỤ YOLO) CỦA BẠN VÀO ĐÂY
-        // Ví dụ: val results = yoloModel.detect(bitmap)
-        // ---------------------------------------------------------
+    /**
+     * Hàm xử lý chính: Nhận Bitmap và tọa độ từ GPS chạy bất đồng bộ
+     */
+    fun processImage(bitmap: Bitmap, lat: Double, lon: Double) {
+        aiScope.launch {
+            try {
+                // --- TODO: CHÈN MODEL YOLO CỦA BẠN TẠI ĐÂY ---
+                // Ví dụ: val detection = yolo.detect(bitmap)
 
-        // Mô phỏng thời gian AI phân tích (Ví dụ: Model mất 300ms để chạy).
-        // Trong thực tế, hàm detect() của Yolo sẽ tự tiêu tốn khoảng thời gian này.
-        // Việc thiết lập độ trễ giúp khống chế FPS, tránh quá tải CPU/RAM.
-        Thread.sleep(300)
+                // Giả lập thời gian xử lý của Model AI
+                kotlinx.coroutines.delay(300)
 
-        // Sau khi xử lý xong, thông báo Camera cắt bức ảnh tiếp theo
-        requestNext()
+                // Cập nhật kết quả vào biến State để UI khác đọc
+                lastResult.value = "Phát hiện vật thể tại: ${String.format("%.5f", lat)}, ${String.format("%.5f", lon)}"
+
+                println("[AI] Xử lý xong khung hình tại vị trí: $lat, $lon")
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                // Sau khi xử lý xong mới xin cắt bức ảnh tiếp theo từ Camera
+                requestNext()
+            }
+        }
     }
 }

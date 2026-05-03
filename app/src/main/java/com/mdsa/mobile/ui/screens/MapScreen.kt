@@ -297,7 +297,7 @@ fun MapScreen(
                         .padding(16.dp)
                         .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
                         .padding(8.dp)
-                        .align(Alignment.TopStart) // Hiển thị ở góc trên bên trái
+                        .align(Alignment.TopEnd) // Hiển thị ở góc trên bên phải
                 ) {
                     Text("GPS INFO:", color = Color.Yellow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     gpsData?.let { data ->

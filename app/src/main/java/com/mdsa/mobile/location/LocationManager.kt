@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlin.math.roundToInt
 import android.location.LocationManager as AndroidLocationManager
+import android.util.Log
 
 // 1. Data Class chứa thông tin tọa độ
 data class LocationData(
@@ -24,7 +26,7 @@ data class LocationData(
     val longitude: Double,
     val accuracy: Float,
     val bearing: Float,
-    val speed: Float
+    val speed: Int
 )
 
 object LocationManager {
@@ -48,7 +50,10 @@ object LocationManager {
         return try {
             locManager.isProviderEnabled(AndroidLocationManager.GPS_PROVIDER) ||
                     locManager.isProviderEnabled(AndroidLocationManager.NETWORK_PROVIDER)
-        } catch (e: Exception) { true }
+        } catch (e: Exception) {
+            Log.e("LocationManager", "Lỗi khi kiểm tra phần cứng GPS", e) // Ghi log lỗi
+            true
+        }
     }
 
     // 5. LẮNG NGHE BẤT ĐỒNG BỘ: KHI NGƯỜI DÙNG KÉO THANH TRẠNG THÁI TẮT/BẬT GPS
@@ -59,7 +64,10 @@ object LocationManager {
             return try {
                 locManager.isProviderEnabled(AndroidLocationManager.GPS_PROVIDER) ||
                         locManager.isProviderEnabled(AndroidLocationManager.NETWORK_PROVIDER)
-            } catch (e: Exception) { true }
+            } catch (e: Exception) {
+                Log.e("LocationManager", "Lỗi khi kiểm tra trạng thái GPS", e) // Ghi log lỗi
+                true
+            }
         }
 
         trySend(checkGps()) // Gửi trạng thái ban đầu
@@ -77,7 +85,11 @@ object LocationManager {
         } catch (e: Exception) { e.printStackTrace() }
 
         awaitClose {
-            try { context.unregisterReceiver(receiver) } catch (e: Exception) {}
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (e: Exception) {
+                Log.e("LocationManager", "Lỗi khi hủy Receiver GPS", e) // Ghi log lỗi
+            }
         }
     }
 
@@ -90,12 +102,15 @@ object LocationManager {
 
         locationListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                // Nhân 3.6 và làm tròn thành số nguyên (Int)
+                val speedKmh = (location.speed * 3.6).roundToInt()
+
                 _currentLocation.value = LocationData(
                     latitude = location.latitude,
                     longitude = location.longitude,
                     accuracy = location.accuracy,
                     bearing = location.bearing,
-                    speed = location.speed
+                    speed = speedKmh
                 )
             }
             override fun onProviderEnabled(provider: String) {

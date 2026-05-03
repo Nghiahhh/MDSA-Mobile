@@ -46,62 +46,99 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.sqrt
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.draw.clip
 
-// CHÚ Ý: Import AIDetector từ package của dự án bạn
+// Các class nội bộ dự án của bạn
 import com.mdsa.mobile.ai.AIDetector
+import com.mdsa.mobile.location.LocationManager
+import com.mdsa.mobile.ai.TTSManager
 
 @Composable
 fun CameraTabScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var hasPermission by remember { mutableStateOf(false) }
 
+    // 1. Quản lý danh sách các quyền cần thiết
+    val permissionsToRequest = arrayOf(
+        Manifest.permission.CAMERA,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
+
+    var hasAllPermissions by remember { mutableStateOf(false) }
+
+    // 2. Launcher yêu cầu nhiều quyền cùng lúc
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        hasPermission = isGranted
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val cameraGranted = permissions[Manifest.permission.CAMERA] == true
+        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+
+        hasAllPermissions = cameraGranted && locationGranted
+
+        // Nếu đã có quyền nhưng phần cứng GPS đang tắt, mở bảng cài đặt
+        if (hasAllPermissions && !LocationManager.isGpsHardwareOn(context)) {
+            LocationManager.openLocationSettings(context)
+        }
     }
 
-    fun checkPermission() {
-        hasPermission = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.CAMERA
-        ) == PackageManager.PERMISSION_GRANTED
+    // 3. Hàm kiểm tra quyền thực tế
+    fun checkPermissions() {
+        val cameraStatus = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+        val locationStatus = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        hasAllPermissions = cameraStatus == PackageManager.PERMISSION_GRANTED && locationStatus == PackageManager.PERMISSION_GRANTED
     }
 
-    // Tự động kiểm tra lại quyền khi người dùng quay lại app từ màn hình Cài đặt
+    // 4. Lắng nghe vòng đời để kiểm tra quyền khi quay lại app
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) checkPermission()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                checkPermissions()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
 
-        // --- SỬA ĐOẠN NÀY ---
-        checkPermission() // Cập nhật trạng thái hiện tại
-        val status = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
-        if (status != PackageManager.PERMISSION_GRANTED) {
-            // Nếu chưa có quyền, ra lệnh bung bảng hỏi ngay lập tức
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+        // Kiểm tra ngay khi vào
+        checkPermissions()
+        if (!hasAllPermissions) {
+            // Bung bảng hỏi tất cả các quyền cùng lúc
+            permissionLauncher.launch(permissionsToRequest)
         }
-        // --------------------
-
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (hasPermission) {
+    if (hasAllPermissions) {
         CameraPreviewWithAIAndSensors()
     } else {
         // Giao diện yêu cầu cấp quyền
-        Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Cần cấp quyền Camera để tiếp tục", color = Color.Black, fontSize = 16.sp)
+                Text(
+                    "Cần cấp quyền Camera và GPS để AI hoạt động",
+                    color = Color.Black,
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(onClick = {
                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                         data = Uri.fromParts("package", context.packageName, null)
                     }
                     context.startActivity(intent)
-                }) { Text("Mở Cài đặt") }
+                }) {
+                    Text("Mở Cài đặt")
+                }
             }
         }
     }
@@ -113,6 +150,10 @@ fun CameraPreviewWithAIAndSensors() {
     val activityLifecycleOwner = context as ComponentActivity
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
 
+    // Quản lý GPS
+    val gpsData by LocationManager.currentLocation.collectAsState()
+    val isGpsHardwareOn by LocationManager.observeGpsStatus(context).collectAsState(initial = true)
+
     var monitorInfo by remember { mutableStateOf("Đang khởi tạo...") }
     var cameraErrorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -120,18 +161,21 @@ fun CameraPreviewWithAIAndSensors() {
     var pitchAngle by remember { mutableFloatStateOf(0f) }
     var rollAngle by remember { mutableFloatStateOf(0f) }
 
-    // Quản lý cảm biến: Chỉ chạy khi đang ở trong màn hình này
+    // Quản lý cảm biến góc nghiêng
     DisposableEffect(Unit) {
+        TTSManager.init(context)
+
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         var lastSensorUpdateTime = 0L
-
         val sensorEventListener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
                 val currentTime = System.currentTimeMillis()
                 if (currentTime - lastSensorUpdateTime > 300) { // Cập nhật 3 lần/giây
                     event?.let {
-                        val x = it.values[0]; val y = it.values[1]; val z = it.values[2]
+                        val x = it.values[0]
+                        val y = it.values[1]
+                        val z = it.values[2]
                         pitchAngle = Math.toDegrees(atan2(z.toDouble(), y.toDouble())).toInt().toFloat()
                         rollAngle = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toInt().toFloat()
                     }
@@ -141,11 +185,14 @@ fun CameraPreviewWithAIAndSensors() {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
         sensorManager.registerListener(sensorEventListener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-        onDispose { sensorManager.unregisterListener(sensorEventListener) }
+        onDispose {
+            sensorManager.unregisterListener(sensorEventListener)
+            TTSManager.shutdown()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // --- LỚP 1: CAMERA (Tự giải phóng khi thoát màn hình) ---
+        // --- LỚP 1: CAMERA VÀ AI ---
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx).apply {
@@ -172,22 +219,33 @@ fun CameraPreviewWithAIAndSensors() {
 
                     imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
                         frameCount++
-                        // CHỈ CHẠY AI KHI NHẤN NÚT (HỖ TRỢ CHẠY NGẦM KHI CHUYỂN TAB)
+
+                        // CHẠY AI KÈM TỌA ĐỘ GPS BẤT ĐỒNG BỘ
                         if (AIDetector.isDetecting.value && AIDetector.isImageRequested) {
                             AIDetector.isImageRequested = false
-                            AIDetector.processImage(imageProxy.toBitmap())
+                            val lat = gpsData?.latitude ?: 0.0
+                            val lon = gpsData?.longitude ?: 0.0
+                            AIDetector.processImage(imageProxy.toBitmap(), lat, lon)
                         }
+
+                        // Cập nhật thông số FPS và trạng thái lên UI mỗi giây
                         if (System.currentTimeMillis() - lastMonitorTime >= 1000) {
                             monitorInfo = "FPS: $frameCount | AI: ${if (AIDetector.isDetecting.value) "ON" else "OFF"}"
                             frameCount = 0
                             lastMonitorTime = System.currentTimeMillis()
                         }
+
                         imageProxy.close()
                     }
 
                     try {
                         cameraProvider.unbindAll()
-                        cameraProvider.bindToLifecycle(activityLifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageAnalysis)
+                        cameraProvider.bindToLifecycle(
+                            activityLifecycleOwner,
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            preview,
+                            imageAnalysis
+                        )
                         cameraErrorMsg = null
                     } catch (e: Exception) {
                         cameraErrorMsg = "Lỗi Camera: ${e.message}"
@@ -201,26 +259,167 @@ fun CameraPreviewWithAIAndSensors() {
         // --- LỚP 2: LƯỚI 9 Ô TĨNH ---
         StaticGridCanvas()
 
-        // --- LỚP 3: THÔNG SỐ CẢM BIẾN (TỰ ĐỔI MÀU DÒNG BỊ LỆCH) ---
+        // --- LỚP 3: THÔNG SỐ CẢM BIẾN ---
         SensorMonitorBox(pitchAngle, rollAngle, Modifier.align(Alignment.TopEnd))
 
-        // --- LỚP 4: THÔNG SỐ CAMERA/FPS ---
-        Box(modifier = Modifier.align(Alignment.TopStart).padding(20.dp).background(Color.Black.copy(0.6f), RoundedCornerShape(8.dp)).padding(10.dp)) {
-            Text(text = monitorInfo, color = Color.Cyan, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        }
-
-        // --- LỚP 5: NÚT BẤM ĐIỀU KHIỂN QUÉT NGẦM ---
-        Button(
-            onClick = { if (AIDetector.isDetecting.value) AIDetector.stop() else AIDetector.start() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).height(56.dp).width(220.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = if (AIDetector.isDetecting.value) Color.Red else Color(0xFF2E7D32))
+        // --- LỚP 4: BẢNG MONITOR (Thông số Camera & GPS) ---
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(20.dp)
+                .background(Color.Black.copy(0.6f), RoundedCornerShape(8.dp))
+                .padding(10.dp)
         ) {
-            Text(if (AIDetector.isDetecting.value) "DỪNG QUÉT" else "BẮT ĐẦU QUÉT AI", color = Color.White, fontWeight = FontWeight.Bold)
+            Column {
+                Text(text = monitorInfo, color = Color.Cyan, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                gpsData?.let {
+                    Text("LAT: ${it.latitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    Text("LNG: ${it.longitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                } ?: Text("Đang đợi GPS...", color = Color.Red, fontSize = 10.sp)
+                // Lưu ý: Đã loại bỏ phần in text kết quả AI (AIDetector.lastResult.value) khỏi đây theo yêu cầu
+            }
         }
 
-        // --- LỚP 6: MÀN CHẮN LỖI ---
+        // --- LỚP 5: NÚT BẤM ĐIỀU KHIỂN VÀ NÚT TEST TTS ---
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter) // Ép toàn bộ khối này xuống đáy
+                .fillMaxWidth() // Trải dài 100% chiều ngang màn hình
+                .padding(bottom = 32.dp, start = 16.dp, end = 16.dp)
+        ) {
+            // 2. NÚT AI (Giữ nguyên logic của bạn, chỉ thu nhỏ width lại xíu để vừa màn hình)
+            Button(
+                onClick = {
+                    if (AIDetector.isDetecting.value) {
+                        AIDetector.stop()
+                        LocationManager.stopSyncingLocation(context)
+                    } else {
+                        if (isGpsHardwareOn) {
+                            AIDetector.start()
+                            LocationManager.startSyncingLocation(context)
+                        } else {
+                            LocationManager.openLocationSettings(context)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .height(56.dp)
+                    .width(180.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (!isGpsHardwareOn) Color.Gray
+                    else if (AIDetector.isDetecting.value) Color.Red
+                    else Color(0xFF2E7D32)
+                )
+            ) {
+                Text(
+                    text = if (!isGpsHardwareOn) "BẬT GPS"
+                    else if (AIDetector.isDetecting.value) "DỪNG QUÉT"
+                    else "BẮT ĐẦU QUÉT AI",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // 3. NÚT TEST LOA
+            Button(
+                onClick = {
+                    android.util.Log.d("TTS_TEST", "Đã bấm nút TEST LOA trên màn hình")
+                    TTSManager.speak("Nhìn cái gì mà nhìn 1, 2, 3, 4.", interrupt = false)
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Blue)
+            ) {
+                Text("TEST LOA", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // --- LỚP 6: THANH CHỈNH ÂM LƯỢNG (BÊN PHẢI - CHIẾM 1/4 MÀN HÌNH - TỰ VẼ) ---
+        val configuration = LocalConfiguration.current
+        val screenHeight = configuration.screenHeightDp.dp
+        val columnHeight = screenHeight / 4 // Thiết lập chiều cao bằng 1/4 màn hình
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(columnHeight)
+                    .background(Color.Black.copy(0.7f), RoundedCornerShape(23.dp))
+                    .padding(vertical = 12.dp), // Khoảng cách viền trên/dưới
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp) // Tạo khoảng cách giữa Loa và Slider
+            ) {
+                // 1. Nút Loa
+                IconButton(
+                    onClick = { TTSManager.toggleMute(context) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    @Suppress("DEPRECATION")
+                    val volumeIcon = if (TTSManager.isMuted.value || TTSManager.volume.floatValue == 0f)
+                        Icons.Default.VolumeOff else Icons.Default.VolumeUp
+                    Icon(
+                        imageVector = volumeIcon,
+                        contentDescription = "Mute",
+                        tint = if (TTSManager.isMuted.value || TTSManager.volume.floatValue == 0f) Color.Red else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // 2. KHU VỰC SLIDER TỰ VẼ (CUSTOM VERTICAL SLIDER)
+                val currentVolume = if (TTSManager.isMuted.value) 0f else TTSManager.volume.floatValue
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f) // Lấy toàn bộ chiều cao còn lại
+                        .padding(horizontal = 10.dp)
+                        .clip(RoundedCornerShape(50)) // Đã sửa cú pháp
+                        .background(Color.White.copy(alpha = 0.2f))
+                        .pointerInput(Unit) {
+                            awaitEachGesture { // Đã sửa cú pháp
+                                val down = awaitFirstDown()
+                                var yPos = down.position.y
+                                var newVol = 1f - (yPos / size.height).coerceIn(0f, 1f)
+                                TTSManager.setVolume(context, newVol)
+
+                                do {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach { change ->
+                                        if (change.pressed) {
+                                            change.consume()
+                                            yPos = change.position.y
+                                            newVol = 1f - (yPos / size.height).coerceIn(0f, 1f)
+                                            TTSManager.setVolume(context, newVol)
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    // Thanh gạt màu trắng
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(currentVolume)
+                            .background(Color.White)
+                    )
+                }
+            }
+        }
+
+        // --- LỚP 7: MÀN CHẮN LỖI ---
         if (cameraErrorMsg != null) {
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(0.85f)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(0.85f)).pointerInput(Unit) { detectTapGestures { } },
+                contentAlignment = Alignment.Center
+            ) {
                 Surface(color = Color.White, shape = RoundedCornerShape(12.dp)) {
                     Text(cameraErrorMsg!!, modifier = Modifier.padding(24.dp), color = Color.Red, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
                 }
@@ -233,17 +432,15 @@ fun CameraPreviewWithAIAndSensors() {
 fun SensorMonitorBox(pitch: Float, roll: Float, modifier: Modifier) {
     Box(modifier = modifier.padding(20.dp).background(Color.Black.copy(0.6f), RoundedCornerShape(8.dp)).padding(12.dp)) {
         Column {
-            // Nghiêng: Chỉ hiện màu đỏ khi góc lệch tuyệt đối > 5 độ
             Text(
                 text = "NGHIÊNG: ${abs(roll).toInt()}°",
                 color = if (abs(roll) <= 5f) Color.Green else Color.Red,
                 fontSize = 12.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
             )
-            // Chúi: Chỉ hiện màu đỏ khi góc lệch tuyệt đối > 5 độ
             Text(
                 text = "CHÚI: ${abs(pitch).toInt()}°",
-                color = if (abs(pitch) <= 5f) Color.Green else Color.Red,
+                color = if (abs(pitch) <= 25f) Color.Green else Color.Red,
                 fontSize = 12.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
             )
@@ -256,14 +453,11 @@ fun StaticGridCanvas() {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val color = Color.White.copy(alpha = 0.4f) // Tăng độ đậm lên một chút
-        val stroke = 2.dp.toPx() // Dùng dp.toPx() để độ dày luôn chuẩn trên mọi màn hình
+        val color = Color.White.copy(alpha = 0.4f)
+        val stroke = 3.dp.toPx()
 
-        // Vẽ 2 đường dọc
         drawLine(color, Offset(w / 3f, 0f), Offset(w / 3f, h), stroke)
         drawLine(color, Offset(w * 2f / 3f, 0f), Offset(w * 2f / 3f, h), stroke)
-
-        // Vẽ 2 đường ngang (Sửa w thành 0f và w để kẻ hết chiều ngang)
         drawLine(color, Offset(0f, h / 3f), Offset(w, h / 3f), stroke)
         drawLine(color, Offset(0f, h * 2f / 3f), Offset(w, h * 2f / 3f), stroke)
     }
