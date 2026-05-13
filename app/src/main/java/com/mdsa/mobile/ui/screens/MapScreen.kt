@@ -43,7 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.mdsa.mobile.location.LocationManager
+import com.mdsa.mobile.device.LocationManager
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.maps.MapLibreMap
 import android.annotation.SuppressLint

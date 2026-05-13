@@ -6,8 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.mdsa.mobile.ui.theme.MDSAMobileTheme
 import com.mdsa.mobile.navigation.AppNavigation
-
-class MainActivity : ComponentActivity() {
+import com.mdsa.mobile.ai.AIDetector
+class MainActivity :
+ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -16,5 +17,12 @@ class MainActivity : ComponentActivity() {
                 AppNavigation()
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        AIDetector.stop()
+        println("📱 [MainActivity] Ứng dụng đã đóng, dọn dẹp hoàn tất.")
     }
 }

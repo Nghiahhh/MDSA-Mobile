@@ -31,21 +31,21 @@ fun TrafficDashboardWidget(
 
     // 2. KHAI BÁO CÁC THÔNG SỐ TỈ LỆ
     // Nhân đôi % lên vì baseSize (cạnh ngắn) nhỏ hơn screenHeight (cạnh dài)
-    val mainSize = baseSize * 0.16f   // Khoảng 16% của cạnh ngắn
-    val subSize = baseSize * 0.13f    // Biển phụ chiếm khoảng 13% của cạnh ngắn
+    val mainSize = baseSize * 0.20f   // Khoảng 16% của cạnh ngắn
+    val subSize = baseSize * 0.15f    // Biển phụ chiếm khoảng 13% của cạnh ngắn
 
     // Font chữ tự động tỷ lệ thuận với kích thước biển
     val mainTextSp = (mainSize.value * 0.45f).sp
     val subTextSp = (subSize.value * 0.45f).sp
 
-    // ROW TO BỌC LẠI: Chia làm 2 cột Trái - Phải
+// ROW TO BỌC LẠI: Chia làm 2 cột Trái - Phải
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .statusBarsPadding()
             .padding(start = 16.dp, top = 16.dp)
     ) {
-        // --- CỘT TRÁI: Biển đỏ + Các biển cảnh báo dọc xuống ---
+        // --- CỘT TRÁI: Toàn bộ biển báo (Max, Min, Biển phụ) ---
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -53,24 +53,24 @@ fun TrafficDashboardWidget(
             // 1. Biển Đỏ (Tốc độ tối đa)
             SpeedCircleBox(value = maxSpeed, borderColor = Color(0xFFFF5252), size = mainSize, textSize = mainTextSp)
 
-            // 2. Các biển rớt dọc xuống (VD: Camera, Biển 60...)
+            // 2. Biển Xanh (Tốc độ tối thiểu) - ĐÃ ĐƯỢC CHUYỂN SANG ĐÂY
+            if (minSpeed != "--" && minSpeed.isNotBlank() && minSpeed != "0") {
+                SpeedCircleBox(value = minSpeed, borderColor = Color(0xFF03A9F4), size = mainSize, textSize = mainTextSp)
+            }
+
+            // 3. Các biển cảnh báo dọc xuống (Cấm rẽ...)
             activeSigns.forEach { sign ->
                 ActiveSignItem(sign, size = subSize, textSize = subTextSp)
             }
         }
 
-        // --- CỘT PHẢI: Tốc độ hiện tại + Tốc độ tối thiểu ---
+        // --- CỘT PHẢI: CHỈ HIỂN THỊ TỐC ĐỘ XE CHẠY ---
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 3. Tốc độ hiện tại (Biển xanh có chữ km/h)
+            // 4. Tốc độ hiện tại (Biển xanh có chữ km/h)
             CurrentSpeedBox(speed = currentSpeed, size = mainSize, textSize = mainTextSp)
-
-            // 4. Biển Xanh (Tốc độ tối thiểu - Chỉ hiện nếu có)
-            if (minSpeed != "Un") {
-                SpeedCircleBox(value = minSpeed, borderColor = Color(0xFF03A9F4), size = mainSize, textSize = mainTextSp)
-            }
         }
     }
 }

@@ -18,7 +18,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/imap_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MDSAMobile">
+        android:theme="@style/Theme.MDSAMobile"
+        tools:replace="android:allowBackup, android:theme, android:icon, android:label">
         <activity
             android:name=".MainActivity"
             android:exported="true"

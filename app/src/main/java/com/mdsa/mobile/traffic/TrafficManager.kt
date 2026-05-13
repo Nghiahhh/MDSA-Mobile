@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.update
 
 object TrafficManager {
     // 2 Biển đặc biệt
-    private val _maxSpeed = MutableStateFlow("Un")
+    private val _maxSpeed = MutableStateFlow("--")
     val maxSpeed = _maxSpeed.asStateFlow()
 
-    private val _minSpeed = MutableStateFlow("Un")
+    private val _minSpeed = MutableStateFlow("--")
     val minSpeed = _minSpeed.asStateFlow()
 
     // Các biển cảnh báo khác (Camera, Tốc độ tiếp theo...)

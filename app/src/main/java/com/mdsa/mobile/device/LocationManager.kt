@@ -1,4 +1,4 @@
-package com.mdsa.mobile.location
+package com.mdsa.mobile.device
 
 import android.Manifest
 import android.annotation.SuppressLint
