@@ -273,8 +273,8 @@ fun CameraPreviewWithAIAndSensors() {
             Column {
                 Text(text = monitorInfo, color = Color.Cyan, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 gpsData?.let {
-                    Text("LAT: ${it.latitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    Text("LNG: ${it.longitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+//                    Text("LAT: ${it.latitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+//                    Text("LNG: ${it.longitude}", color = Color.Yellow, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 } ?: Text("Đang đợi GPS...", color = Color.Red, fontSize = 10.sp)
                 // Lưu ý: Đã loại bỏ phần in text kết quả AI (AIDetector.lastResult.value) khỏi đây theo yêu cầu
             }
@@ -321,19 +321,19 @@ fun CameraPreviewWithAIAndSensors() {
                 )
             }
 
-            // 3. NÚT TEST LOA
-            Button(
-                onClick = {
-                    android.util.Log.d("TTS_TEST", "Đã bấm nút TEST LOA trên màn hình")
-                    TTSManager.speak("Nhìn cái gì mà nhìn 1, 2, 3, 4.", interrupt = false)
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Blue)
-            ) {
-                Text("TEST LOA", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+//            // 3. NÚT TEST LOA
+//            Button(
+//                onClick = {
+//                    android.util.Log.d("TTS_TEST", "Đã bấm nút TEST LOA trên màn hình")
+//                    TTSManager.speak("Nhìn cái gì mà nhìn 1, 2, 3, 4.", interrupt = false)
+//                },
+//                modifier = Modifier
+//                    .align(Alignment.CenterEnd)
+//                    .height(56.dp),
+//                colors = ButtonDefaults.buttonColors(containerColor = Color.Blue)
+//            ) {
+//                Text("TEST LOA", color = Color.White, fontWeight = FontWeight.Bold)
+//            }
         }
 
         // --- LỚP 6: THANH CHỈNH ÂM LƯỢNG (BÊN PHẢI - CHIẾM 1/4 MÀN HÌNH - TỰ VẼ) ---

@@ -49,6 +49,8 @@ import org.maplibre.android.maps.MapLibreMap
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import com.mdsa.mobile.traffic.TrafficDashboardWidget
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
 fun MapScreen(
@@ -58,15 +60,19 @@ fun MapScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var showDeniedMessage by remember { mutableStateOf(false) }
+    var showDeniedMessage by rememberSaveable  { mutableStateOf(false) }
 
-    var finalStyleJson by remember { mutableStateOf<String?>(null) }
+    var finalStyleJson by rememberSaveable { mutableStateOf<String?>(null) }
     var showExitDialog by remember { mutableStateOf(false) }
 
     val gpsData by LocationManager.currentLocation.collectAsState()
 
+    val maxSpeed by com.mdsa.mobile.traffic.TrafficManager.maxSpeed.collectAsState()
+    val minSpeed by com.mdsa.mobile.traffic.TrafficManager.minSpeed.collectAsState()
+    val activeSigns by com.mdsa.mobile.traffic.TrafficManager.activeSigns.collectAsState()
+
     // --- THÊM MỚI: QUẢN LÝ TRẠNG THÁI GPS & MAP ---
-    var isGpsEnabled by remember { mutableStateOf(false) }
+    var isGpsEnabled by rememberSaveable { mutableStateOf(false) }
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
 
     var showPermissionDialog by remember { mutableStateOf(false) }
@@ -290,28 +296,39 @@ fun MapScreen(
                     }
                 )
 
-                // --- ĐOẠN CODE KIỂM TRA GPS (XÓA SAU KHI TEST XONG) ---
-                Column(
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                        .align(Alignment.TopEnd) // Hiển thị ở góc trên bên phải
-                ) {
-                    Text("GPS INFO:", color = Color.Yellow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    gpsData?.let { data ->
-                        Text("Lat: ${data.latitude}", color = Color.White, fontSize = 11.sp)
-                        Text("Lng: ${data.longitude}", color = Color.White, fontSize = 11.sp)
-                        Text("Acc: ${data.accuracy}m", color = Color.White, fontSize = 11.sp)
-                        Text("Speed: ${data.speed}m/s", color = Color.White, fontSize = 11.sp)
-                    } ?: Text("Đang đợi tín hiệu GPS...", color = Color.Red, fontSize = 11.sp)
+                // ---------------------------------------------------------
+                // THÊM MỚI: BẢNG ĐỒNG HỒ TỐC ĐỘ VÀ BIỂN BÁO
+                // Sẽ tự động nằm ở góc trên bên trái do trong Widget đã set Padding
+                // ---------------------------------------------------------
+                TrafficDashboardWidget(
+                    maxSpeed = maxSpeed,
+                    minSpeed = minSpeed,
+                    currentSpeed = gpsData?.speed?.toString() ?: "0", // Lấy tốc độ thật từ GPS
+                    activeSigns = activeSigns
+                )
 
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Hardware: ${if(isGpsHardwareOn) "ON" else "OFF"}",
-                        color = if(isGpsHardwareOn) Color.Green else Color.Red, fontSize = 11.sp)
-                }
-                // -------------------------------------------------------
+//                // --- ĐOẠN CODE KIỂM TRA GPS (XÓA SAU KHI TEST XONG) ---
+//                Column(
+//                    modifier = Modifier
+//                        .windowInsetsPadding(WindowInsets.safeDrawing)
+//                        .padding(16.dp)
+//                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+//                        .padding(8.dp)
+//                        .align(Alignment.TopEnd) // Hiển thị ở góc trên bên phải
+//                ) {
+//                    Text("GPS INFO:", color = Color.Yellow, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+//                    gpsData?.let { data ->
+//                        Text("Lat: ${data.latitude}", color = Color.White, fontSize = 11.sp)
+//                        Text("Lng: ${data.longitude}", color = Color.White, fontSize = 11.sp)
+//                        Text("Acc: ${data.accuracy}m", color = Color.White, fontSize = 11.sp)
+//                        Text("Speed: ${data.speed}km/h", color = Color.White, fontSize = 11.sp)
+//                    } ?: Text("Đang đợi tín hiệu GPS...", color = Color.Red, fontSize = 11.sp)
+//
+//                    Spacer(modifier = Modifier.height(4.dp))
+//                    Text("Hardware: ${if(isGpsHardwareOn) "ON" else "OFF"}",
+//                        color = if(isGpsHardwareOn) Color.Green else Color.Red, fontSize = 11.sp)
+//                }
+//                // -------------------------------------------------------
 
                 // --- ĐÃ CHỈNH SỬA LẠI LOGIC VÀ LỀ NÚT BẤM ---
                 GpsToggleButton(

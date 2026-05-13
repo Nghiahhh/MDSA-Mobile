@@ -1,0 +1,17 @@
+[
+  {
+    "id": "P.127",
+    "description": "Tốc độ tối đa %s",
+    "hasDynamicValue": true
+  },
+  {
+    "id": "W.208",
+    "description": "Giao nhau đường ưu tiên",
+    "hasDynamicValue": false
+  },
+  {
+    "id": "CAMERA",
+    "description": "Camera phạt nguội %s",
+    "hasDynamicValue": true
+  }
+]
